@@ -8,6 +8,7 @@ function StatusBar() {
   const tool = useAppStore((state) => state.tool);
   const currentImage = useAppStore((state) => state.currentImage);
   const layers = useAppStore((state) => state.layers);
+  const tabletStatus = useAppStore((state) => state.tabletStatus);
 
   // Calculate canvas position (center of view)
   const centerX = Math.round(-panX / zoom + 400);
@@ -67,6 +68,9 @@ function StatusBar() {
           }`} />
           <span className="text-gray-400">AI: {tool === 'select' ? 'Ready' : 'Idle'}</span>
         </div>
+        <span className="text-gray-500" title="Tablet input backend">
+          Tablet: {tabletStatus === 'native' ? 'Native' : 'Pointer'}
+        </span>
 
         {/* Undo/Redo buttons */}
         <button

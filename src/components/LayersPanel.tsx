@@ -1,13 +1,18 @@
 import React from 'react';
 import { useAppStore } from '../store/appStore';
+import type { Layer } from '../types';
 
 interface LayerItemProps {
-  layer: any;
+  layer: Layer;
 }
 
 function LayerItem({ layer }: LayerItemProps) {
   const toggleVisibility = useAppStore((state) => state.toggleLayerVisibility);
+  const toggleLock = useAppStore((state) => state.toggleLayerLock);
   const updateColor = useAppStore((state) => state.updateLayerColor);
+  const removeLayer = useAppStore((state) => state.removeLayer);
+  const activeLayerId = useAppStore((state) => state.activeLayerId);
+  const setActiveLayer = useAppStore((state) => state.setActiveLayer);
 
   // Get appropriate icon based on layer type
   const getIcon = () => {
@@ -90,7 +95,12 @@ function LayerItem({ layer }: LayerItemProps) {
   }, [isEditingColor]);
 
   return (
-    <div className="flex items-center gap-2 py-1.5 px-3 hover:bg-studio-panel rounded group">
+    <div
+      onClick={() => setActiveLayer(layer.id)}
+      className={`flex items-center gap-2 py-1.5 px-3 rounded group ${
+        activeLayerId === layer.id ? 'bg-studio-accent/30' : 'hover:bg-studio-panel'
+      }`}
+    >
       {/* Visibility toggle */}
       <button
         onClick={() => toggleVisibility(layer.id)}
@@ -110,6 +120,17 @@ function LayerItem({ layer }: LayerItemProps) {
             <line x1="1" y1="1" x2="23" y2="23" />
           </svg>
         )}
+      </button>
+
+      <button
+        onClick={(event) => {
+          event.stopPropagation();
+          toggleLock(layer.id);
+        }}
+        className={`w-5 h-5 flex items-center justify-center ${layer.locked ? 'text-amber-400' : 'text-gray-600 hover:text-gray-300'}`}
+        title={layer.locked ? 'Unlock layer' : 'Lock layer'}
+      >
+        {layer.locked ? 'L' : '·'}
       </button>
 
       {/* Layer icon */}
@@ -158,9 +179,10 @@ function LayerItem({ layer }: LayerItemProps) {
 
       {/* Delete button (shown on hover) */}
       <button
-        onClick={() => useAppStore.setState((state) => ({
-          layers: state.layers.filter(l => l.id !== layer.id)
-        }))}
+        onClick={(event) => {
+          event.stopPropagation();
+          removeLayer(layer.id);
+        }}
         className="w-6 h-6 flex items-center justify-center rounded opacity-0 group-hover:opacity-100 transition-opacity text-gray-500 hover:text-red-400"
         title="Remove layer"
       >
@@ -181,18 +203,65 @@ function LayerItem({ layer }: LayerItemProps) {
 function LayersPanel() {
   const layers = useAppStore((state) => state.layers);
   const addLayer = useAppStore((state) => state.addLayer);
+  const activeLayerId = useAppStore((state) => state.activeLayerId);
+  const updateOpacity = useAppStore((state) => state.updateLayerOpacity);
+  const duplicateLayer = useAppStore((state) => state.duplicateLayer);
+  const moveLayer = useAppStore((state) => state.moveLayer);
+  const setBlendMode = useAppStore((state) => state.setLayerBlendMode);
+  const addMaskToLayer = useAppStore((state) => state.addMaskToLayer);
+  const activeLayer = layers.find((layer) => layer.id === activeLayerId);
 
   return (
     <div className="flex flex-col h-full">
       {/* Panel Header */}
       <div className="p-3 border-b border-studio-border">
         <h2 className="text-sm font-semibold text-gray-200">LAYERS</h2>
+        {activeLayer && (
+          <>
+            <label className="flex items-center gap-2 mt-2 text-[10px] text-gray-500">
+              Opacity
+              <input
+                aria-label="Layer opacity"
+                type="range"
+                min="0"
+                max="1"
+                step="0.01"
+                value={activeLayer.opacity}
+                onChange={(event) => updateOpacity(activeLayer.id, Number(event.target.value))}
+                className="flex-1"
+              />
+              <span>{Math.round(activeLayer.opacity * 100)}%</span>
+            </label>
+            <select
+              aria-label="Layer blend mode"
+              value={activeLayer.blendMode}
+              onChange={(event) => setBlendMode(activeLayer.id, event.target.value as typeof activeLayer.blendMode)}
+              className="w-full mt-2 bg-studio-bg text-xs text-gray-300 border border-studio-border rounded px-1 py-1"
+            >
+              <option value="normal">Normal</option>
+              <option value="multiply">Multiply</option>
+              <option value="screen">Screen</option>
+              <option value="overlay">Overlay</option>
+              <option value="erase">Erase</option>
+            </select>
+          </>
+        )}
       </div>
 
       {/* Layers List */}
       <div className="flex-1 overflow-y-auto p-2 space-y-0.5">
         {layers.map((layer) => (
-          <LayerItem key={layer.id} layer={layer} />
+          <div key={layer.id} className="relative">
+            <LayerItem layer={layer} />
+            {activeLayerId === layer.id && (
+              <div className="absolute right-8 top-1 flex gap-1">
+                <button onClick={() => moveLayer(layer.id, 'up')} className="text-[10px] text-gray-500 hover:text-white" title="Move layer up">▲</button>
+                <button onClick={() => moveLayer(layer.id, 'down')} className="text-[10px] text-gray-500 hover:text-white" title="Move layer down">▼</button>
+                <button onClick={() => duplicateLayer(layer.id)} className="text-[10px] text-gray-500 hover:text-white" title="Duplicate layer">+</button>
+                <button onClick={() => addMaskToLayer(layer.id)} className="text-[10px] text-gray-500 hover:text-white" title="Add layer mask">M</button>
+              </div>
+            )}
+          </div>
         ))}
 
         {/* Add new layer button */}
@@ -201,6 +270,7 @@ function LayersPanel() {
             name: 'New Layer',
             visible: true,
             locked: false,
+            opacity: 1,
             type: 'mask'
           })}
           className="w-full flex items-center gap-2 py-1.5 px-3 text-sm text-gray-400 hover:text-white hover:bg-studio-panel rounded transition-colors"
@@ -227,6 +297,7 @@ function LayersPanel() {
                   name: item.name,
                   visible: true,
                   locked: false,
+                  opacity: 1,
                   type: item.type
                 })}
                 className="flex items-center gap-1 px-2 py-1 text-xs text-gray-300 hover:text-white hover:bg-studio-panel rounded transition-colors"

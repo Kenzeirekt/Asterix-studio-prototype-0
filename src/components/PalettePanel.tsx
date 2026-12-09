@@ -7,6 +7,8 @@ interface ColorSwatchProps {
 
 function ColorSwatch({ color }: ColorSwatchProps) {
   const updateColor = useAppStore((state) => state.updateColor);
+  const removeColor = useAppStore((state) => state.removeColor);
+  const setBrush = useAppStore((state) => state.setBrush);
   const [isEditing, setIsEditing] = React.useState(false);
   const inputRef = React.useRef<HTMLInputElement>(null);
 
@@ -52,7 +54,8 @@ function ColorSwatch({ color }: ColorSwatchProps) {
     <div className="relative group">
       {/* Color swatch */}
       <button
-        onClick={() => setIsEditing(true)}
+        onClick={() => setBrush({ color: color.hex })}
+        onDoubleClick={() => setIsEditing(true)}
         className={`w-10 h-10 rounded-lg shadow-md transition-transform hover:scale-110 ${
           color.hex === '#ffffff' ? 'border border-gray-300' : 'border-2 border-transparent'
         }`}
@@ -85,8 +88,7 @@ function ColorSwatch({ color }: ColorSwatchProps) {
       {/* Delete button (shown on hover) */}
       <button
         onClick={() => {
-          // Remove color from palette (placeholder - needs proper implementation)
-          console.log('Delete color:', color.name);
+          removeColor(color.id);
         }}
         className="absolute -top-1 -right-1 w-4 h-4 bg-red-500 rounded-full opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center text-white text-xs"
       >
@@ -99,6 +101,8 @@ function ColorSwatch({ color }: ColorSwatchProps) {
 function PalettePanel() {
   const palette = useAppStore((state) => state.palette);
   const addColor = useAppStore((state) => state.addColor);
+  const resetPalette = useAppStore((state) => state.resetPalette);
+  const [customColor, setCustomColor] = React.useState('#ff6b35');
 
   // Group colors by layer type
   const groupedColors = React.useMemo(() => {
@@ -135,7 +139,7 @@ function PalettePanel() {
         {Object.entries(groupedColors).map(([layerId, colors]) => (
           <div key={layerId}>
             <h3 className="text-xs font-medium text-gray-400 uppercase tracking-wider mb-2 px-1">
-              {palette.find(c => c.id === layerId)?.name || layerId}
+              {layerId}
             </h3>
             <div className="grid grid-cols-6 gap-2">
               {colors.map(color => (
@@ -177,12 +181,16 @@ function PalettePanel() {
             <input
               type="color"
               id="custom-color-picker"
-              defaultValue="#ff6b35"
+              value={customColor}
+              onChange={(event) => setCustomColor(event.target.value)}
               className="w-8 h-8 rounded cursor-pointer border-none p-0 bg-transparent"
             />
-            <label htmlFor="custom-color-picker" className="text-xs text-gray-400 hover:text-white cursor-pointer">
+            <button
+              onClick={() => addColor({ name: 'Custom', hex: customColor, layerId: 'objects' })}
+              className="text-xs text-gray-400 hover:text-white cursor-pointer"
+            >
               Add to palette
-            </label>
+            </button>
           </div>
         </div>
       </div>
@@ -191,8 +199,7 @@ function PalettePanel() {
       <div className="p-2 border-t border-studio-border space-y-1.5">
         <button
           onClick={() => {
-            // Reset to default palette (placeholder)
-            console.log('Reset palette');
+            resetPalette();
           }}
           className="w-full py-1.5 text-xs text-gray-400 hover:text-white hover:bg-studio-panel rounded transition-colors"
         >
@@ -201,8 +208,13 @@ function PalettePanel() {
         <div className="flex gap-1">
           <button
             onClick={() => {
-              // Export palette (placeholder)
-              console.log('Export palette');
+              const blob = new Blob([JSON.stringify(palette, null, 2)], { type: 'application/json' });
+              const url = URL.createObjectURL(blob);
+              const link = document.createElement('a');
+              link.href = url;
+              link.download = 'comiccolor-palette.json';
+              link.click();
+              URL.revokeObjectURL(url);
             }}
             className="flex-1 py-1.5 text-xs text-gray-400 hover:text-white hover:bg-studio-panel rounded transition-colors"
           >
@@ -210,8 +222,16 @@ function PalettePanel() {
           </button>
           <button
             onClick={() => {
-              // Import palette (placeholder)
-              console.log('Import palette');
+              const input = document.createElement('input');
+              input.type = 'file';
+              input.accept = 'application/json';
+              input.onchange = async () => {
+                const file = input.files?.[0];
+                if (!file) return;
+                const imported = JSON.parse(await file.text()) as Array<{ name: string; hex: string; layerId: string }>;
+                imported.forEach((color) => addColor(color));
+              };
+              input.click();
             }}
             className="flex-1 py-1.5 text-xs text-gray-400 hover:text-white hover:bg-studio-panel rounded transition-colors"
           >

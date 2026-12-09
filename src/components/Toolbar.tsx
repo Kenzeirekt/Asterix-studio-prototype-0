@@ -2,7 +2,7 @@
 /* eslint-disable @typescript-eslint/no-unused-vars */
 import { useAppStore } from '../store/appStore';
 
-const TOOL_TYPES = ['select', 'pan', 'picker', 'fill', 'brush'] as const;
+const TOOL_TYPES = ['select', 'pan', 'picker', 'fill', 'brush', 'eraser'] as const;
 type ToolType = typeof TOOL_TYPES[number];
 
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
@@ -80,6 +80,16 @@ function Toolbar() {
         </svg>
       ),
       label: 'Brush (B)',
+    },
+    {
+      type: 'eraser',
+      icon: (
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+          <path d="M20 20H7l-4-4a2 2 0 0 1 0-3l8-8a2 2 0 0 1 3 0l7 7a2 2 0 0 1 0 3l-5 5" />
+          <path d="M14 8l6 6" />
+        </svg>
+      ),
+      label: 'Eraser (E)',
     },
   ];
 

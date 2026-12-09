@@ -1,13 +1,36 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
+import type { RefObject } from 'react';
+import { invoke } from '@tauri-apps/api/tauri';
 import { useAppStore } from './store/appStore';
 import Toolbar from './components/Toolbar';
 import CanvasArea from './components/CanvasArea';
+import type { CanvasAreaHandle } from './components/CanvasArea';
+import type { ProjectFile } from './model/documentModel';
 import LayersPanel from './components/LayersPanel';
 import PalettePanel from './components/PalettePanel';
 import StatusBar from './components/StatusBar';
 
 function App() {
+  const canvasRef = useRef<CanvasAreaHandle>(null);
   const setTool = useAppStore((state) => state.setTool);
+  const undo = useAppStore((state) => state.undo);
+  const redo = useAppStore((state) => state.redo);
+  const currentImageSrc = useAppStore((state) => state.currentImageSrc);
+  const setImage = useAppStore((state) => state.setImage);
+  const setTabletStatus = useAppStore((state) => state.setTabletStatus);
+
+  useEffect(() => {
+    if (!currentImageSrc || useAppStore.getState().currentImage) return;
+    const image = new Image();
+    image.onload = () => setImage(image);
+    image.src = currentImageSrc;
+  }, [currentImageSrc, setImage]);
+
+  useEffect(() => {
+    invoke<{ native_bridge: boolean }>('get_tablet_capabilities')
+      .then((capabilities) => setTabletStatus(capabilities.native_bridge ? 'native' : 'pointer-events'))
+      .catch(() => setTabletStatus('pointer-events'));
+  }, [setTabletStatus]);
 
   // Keyboard shortcuts
   useEffect(() => {
@@ -19,6 +42,15 @@ function App() {
       }
 
       switch (e.key.toLowerCase()) {
+        case 'z':
+          if (e.ctrlKey && e.shiftKey) {
+            redo();
+            e.preventDefault();
+          } else if (e.ctrlKey) {
+            undo();
+            e.preventDefault();
+          }
+          break;
         case 'v':
           setTool('select');
           e.preventDefault();
@@ -37,6 +69,10 @@ function App() {
           break;
         case 'b':
           setTool('brush');
+          e.preventDefault();
+          break;
+        case 'e':
+          setTool('eraser');
           e.preventDefault();
           break;
         case '+':
@@ -67,14 +103,14 @@ function App() {
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [setTool]);
+  }, [redo, setTool, undo]);
 
   const handleImageImport = (file: File) => {
     const reader = new FileReader();
     reader.onload = (e) => {
       const img = new Image();
       img.src = e.target?.result as string;
-      img.onload = () => useAppStore.setState({ currentImage: img });
+      img.onload = () => setImage(img);
     };
     reader.readAsDataURL(file);
   };
@@ -82,7 +118,7 @@ function App() {
   return (
     <div className="h-screen w-screen flex flex-col overflow-hidden">
       {/* Menu Bar */}
-      <MenuBar />
+      <MenuBar canvasRef={canvasRef} />
 
       {/* Main Layout */}
       <div className="flex-1 flex overflow-hidden">
@@ -90,7 +126,7 @@ function App() {
         <Toolbar />
 
         {/* Canvas Area (center) */}
-        <CanvasArea onImageImport={handleImageImport} />
+        <CanvasArea ref={canvasRef} onImageImport={handleImageImport} />
 
         {/* Right Panels */}
         <div className="w-64 bg-studio-panel border-l border-studio-border flex flex-col">
@@ -106,9 +142,9 @@ function App() {
 }
 
 // Menu bar component
-function MenuBar() {
-  const setImage = useAppStore((state) => state.setImage);
+function MenuBar({ canvasRef }: { canvasRef: RefObject<CanvasAreaHandle> }) {
   const clearImage = useAppStore((state) => state.clearImage);
+  const setImage = useAppStore((state) => state.setImage);
 
   return (
     <div className="h-10 bg-studio-bg border-b border-studio-border flex items-center px-2">
@@ -132,6 +168,29 @@ function MenuBar() {
                     img.onload = () => setImage(img);
                   };
                   reader.readAsDataURL(file);
+                } else if (e.target.value === 'save') {
+                  canvasRef.current?.saveProject().catch((error: unknown) => {
+                    window.alert(error instanceof Error ? error.message : 'Project save failed.');
+                  });
+                } else if (e.target.value === 'load') {
+                  const input = document.createElement('input');
+                  input.type = 'file';
+                  input.accept = '.json,application/json';
+                  input.onchange = async () => {
+                    const file = input.files?.[0];
+                    if (!file) return;
+                    try {
+                      const project = JSON.parse(await file.text()) as ProjectFile;
+                      await canvasRef.current?.loadProject(project);
+                    } catch (error) {
+                      window.alert(error instanceof Error ? error.message : 'Project load failed.');
+                    }
+                  };
+                  input.click();
+                } else if (e.target.value === 'export-png') {
+                  canvasRef.current?.exportImage('png');
+                } else if (e.target.value === 'export-jpeg') {
+                  canvasRef.current?.exportImage('jpeg');
                 }
               };
               input.click();
@@ -143,6 +202,10 @@ function MenuBar() {
           <option value="">File</option>
           <option value="new">New Project</option>
           <option value="open">Open Image...</option>
+          <option value="save">Save Project</option>
+          <option value="load">Load Project</option>
+          <option value="export-png">Export PNG</option>
+          <option value="export-jpeg">Export JPEG</option>
         </select>
 
         <div className="px-2 py-1 hover:bg-studio-panel rounded transition-colors text-gray-400 cursor-not-allowed">
