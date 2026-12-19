@@ -145,7 +145,14 @@ function ColorWheel({ color, onChange }: { color: RGB; onChange: (color: RGB) =>
         image.data[i + 3] = 255;
       }
     }
-    ctx.putImageData(image, 0, 0);
+    const triangleCanvas = document.createElement('canvas');
+    triangleCanvas.width = canvas.width;
+    triangleCanvas.height = canvas.height;
+    const triangleContext = triangleCanvas.getContext('2d');
+    if (triangleContext) {
+      triangleContext.putImageData(image, 0, 0);
+      ctx.drawImage(triangleCanvas, 0, 0, logicalSize, logicalSize);
+    }
     ctx.restore();
 
     // High-contrast selection marker.
