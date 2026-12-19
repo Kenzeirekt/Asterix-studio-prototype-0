@@ -14,7 +14,7 @@ export default defineConfig(async () => ({
     port: 1420,
     strictPort: true,
     watch: {
-      ignored: ["**/node_modules/**", "**/dist/**"],
+      ignored: ["**/node_modules/**", "**/dist/**", "**/src-tauri/**", "**/target/**"],
     },
   },
 }));
