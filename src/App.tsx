@@ -129,7 +129,7 @@ function App() {
         <CanvasArea ref={canvasRef} onImageImport={handleImageImport} />
 
         {/* Right Panels */}
-        <div className="w-64 bg-studio-panel border-l border-studio-border flex flex-col">
+        <div className="w-72 bg-studio-panel border-l border-studio-border flex flex-col">
           <LayersPanel />
           <PalettePanel />
         </div>
