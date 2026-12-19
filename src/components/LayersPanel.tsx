@@ -212,7 +212,7 @@ function LayersPanel() {
   const activeLayer = layers.find((layer) => layer.id === activeLayerId);
 
   return (
-    <div className="flex flex-col h-full">
+    <div className="flex flex-col flex-1 min-h-0">
       {/* Panel Header */}
       <div className="p-3 border-b border-studio-border">
         <h2 className="text-sm font-semibold text-gray-200">LAYERS</h2>
