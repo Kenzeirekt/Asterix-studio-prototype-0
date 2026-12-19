@@ -79,108 +79,88 @@ const tabClass = (active: boolean) => `flex-1 py-1.5 text-[10px] rounded transit
 function ColorWheel({ color, onChange }: { color: RGB; onChange: (color: RGB) => void }) {
   const wheelRef = React.useRef<HTMLCanvasElement>(null);
   const hsv = rgbToHsv(color);
-  const hueColor = hsvToRgb({ h: hsv.h, s: 100, v: 100 });
   const logicalSize = 300;
   const scale = 3;
   const center = logicalSize / 2;
   const outer = 140;
   const inner = 111;
-  const top = { x: center, y: 78 };
-  const left = { x: 91, y: 205 };
-  const right = { x: 209, y: 205 };
+  // An inscribed square uses the full central area while staying clear of the hue ring.
+  const square = { left: 75, top: 75, right: 225, bottom: 225 };
 
   React.useEffect(() => {
     const canvas = wheelRef.current;
     if (!canvas) return;
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
+
+    const highRes = document.createElement('canvas');
+    highRes.width = logicalSize * scale;
+    highRes.height = logicalSize * scale;
+    const highCtx = highRes.getContext('2d');
+    if (!highCtx) return;
+    const image = highCtx.createImageData(highRes.width, highRes.height);
+    const hue = hsv.h;
+
+    for (let py = 0; py < highRes.height; py++) {
+      const y = (py + 0.5) / scale;
+      for (let px = 0; px < highRes.width; px++) {
+        const x = (px + 0.5) / scale;
+        const dx = x - center;
+        const dy = y - center;
+        const radius = Math.hypot(dx, dy);
+        const index = (py * highRes.width + px) * 4;
+        let rgb: RGB | null = null;
+
+        if (radius >= inner && radius <= outer) {
+          const ringHue = (Math.atan2(dy, dx) * 180 / Math.PI + 360) % 360;
+          rgb = hsvToRgb({ h: ringHue, s: 100, v: 100 });
+        } else if (x >= square.left && x <= square.right && y >= square.top && y <= square.bottom) {
+          const saturation = (x - square.left) / (square.right - square.left) * 100;
+          const value = (1 - (y - square.top) / (square.bottom - square.top)) * 100;
+          rgb = hsvToRgb({ h: hue, s: saturation, v: value });
+        }
+
+        if (rgb) {
+          image.data[index] = Math.round(rgb.r);
+          image.data[index + 1] = Math.round(rgb.g);
+          image.data[index + 2] = Math.round(rgb.b);
+          image.data[index + 3] = 255;
+        }
+      }
+    }
+    highCtx.putImageData(image, 0, 0);
+
+    // Downsample the 3x render to the displayed canvas with smoothing enabled.
     canvas.width = logicalSize * scale;
     canvas.height = logicalSize * scale;
-    ctx.setTransform(scale, 0, 0, scale, 0, 0);
-    ctx.clearRect(0, 0, logicalSize, logicalSize);
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(highRes, 0, 0);
 
-    // Draw the hue ring at 3x backing resolution for smooth, circular edges.
-    const ring = ctx.createImageData(canvas.width, canvas.height);
-    for (let py = 0; py < canvas.height; py++) {
-      for (let px = 0; px < canvas.width; px++) {
-        const dx = (px + 0.5) / scale - center;
-        const dy = (py + 0.5) / scale - center;
-        const radius = Math.hypot(dx, dy);
-        if (radius < inner || radius > outer) continue;
-        const angle = (Math.atan2(dy, dx) * 180 / Math.PI + 360) % 360;
-        const rgb = hsvToRgb({ h: angle, s: 100, v: 100 });
-        const i = (py * canvas.width + px) * 4;
-        ring.data[i] = Math.round(rgb.r);
-        ring.data[i + 1] = Math.round(rgb.g);
-        ring.data[i + 2] = Math.round(rgb.b);
-        ring.data[i + 3] = 255;
-      }
-    }
-    ctx.putImageData(ring, 0, 0);
-
-    // Saturation/value triangle: hue at top, white at lower-left, black at lower-right.
+    // Saturation/value selector marker.
+    const markerX = square.left + hsv.s / 100 * (square.right - square.left);
+    const markerY = square.bottom - hsv.v / 100 * (square.bottom - square.top);
     ctx.beginPath();
-    ctx.moveTo(top.x, top.y);
-    ctx.lineTo(left.x, left.y);
-    ctx.lineTo(right.x, right.y);
-    ctx.closePath();
-    ctx.save();
-    ctx.clip();
-    const image = ctx.createImageData(canvas.width, canvas.height);
-    const ax = top.x, ay = top.y;
-    const bx = left.x, by = left.y;
-    const cx = right.x, cy = right.y;
-    const denominator = (by - cy) * (ax - cx) + (cx - bx) * (ay - cy);
-    for (let py = Math.floor(top.y * scale); py <= Math.ceil(left.y * scale); py++) {
-      for (let px = Math.floor(left.x * scale); px <= Math.ceil(right.x * scale); px++) {
-        const x = (px + 0.5) / scale, y = (py + 0.5) / scale;
-        const wHue = ((by - cy) * (x - cx) + (cx - bx) * (y - cy)) / denominator;
-        const wWhite = ((cy - ay) * (x - cx) + (ax - cx) * (y - cy)) / denominator;
-        const wBlack = 1 - wHue - wWhite;
-        if (wHue < 0 || wWhite < 0 || wBlack < 0) continue;
-        const i = (py * canvas.width + px) * 4;
-        image.data[i] = Math.round(hueColor.r * wHue + 255 * wWhite);
-        image.data[i + 1] = Math.round(hueColor.g * wHue + 255 * wWhite);
-        image.data[i + 2] = Math.round(hueColor.b * wHue + 255 * wWhite);
-        image.data[i + 3] = 255;
-      }
-    }
-    const triangleCanvas = document.createElement('canvas');
-    triangleCanvas.width = canvas.width;
-    triangleCanvas.height = canvas.height;
-    const triangleContext = triangleCanvas.getContext('2d');
-    if (triangleContext) {
-      triangleContext.putImageData(image, 0, 0);
-      ctx.drawImage(triangleCanvas, 0, 0, logicalSize, logicalSize);
-    }
-    ctx.restore();
-
-    // High-contrast selection marker.
-    const value = hsv.v / 100;
-    const sat = hsv.s / 100;
-    const wHue = value * sat;
-    const wWhite = value * (1 - sat);
-    const wBlack = 1 - value;
-    const markerX = wHue * top.x + wWhite * left.x + wBlack * right.x;
-    const markerY = wHue * top.y + wWhite * left.y + wBlack * right.y;
-    ctx.beginPath();
-    ctx.arc(markerX, markerY, 6, 0, Math.PI * 2);
+    ctx.arc(markerX * scale, markerY * scale, 7 * scale, 0, Math.PI * 2);
     ctx.fillStyle = '#fff';
     ctx.fill();
-    ctx.lineWidth = 2;
+    ctx.lineWidth = 2 * scale;
     ctx.strokeStyle = '#17181c';
     ctx.stroke();
 
-    // Hue marker on the outside ring.
+    // Hue selector marker on the ring.
     const angle = hsv.h * Math.PI / 180;
+    const markerRadius = (outer + inner) / 2;
     ctx.beginPath();
-    ctx.arc(center + Math.cos(angle) * ((outer + inner) / 2), center + Math.sin(angle) * ((outer + inner) / 2), 7, 0, Math.PI * 2);
+    ctx.arc((center + Math.cos(angle) * markerRadius) * scale, (center + Math.sin(angle) * markerRadius) * scale, 7 * scale, 0, Math.PI * 2);
     ctx.fillStyle = '#fff';
     ctx.fill();
-    ctx.lineWidth = 2;
+    ctx.lineWidth = 2 * scale;
     ctx.strokeStyle = '#17181c';
     ctx.stroke();
-  }, [hsv.h, hsv.s, hsv.v, hueColor.r, hueColor.g, hueColor.b]);
+  }, [hsv.h, hsv.s, hsv.v]);
 
   const pick = (event: React.PointerEvent<HTMLCanvasElement>) => {
     const canvas = wheelRef.current;
@@ -188,21 +168,19 @@ function ColorWheel({ color, onChange }: { color: RGB; onChange: (color: RGB) =>
     const rect = canvas.getBoundingClientRect();
     const x = (event.clientX - rect.left) / rect.width * logicalSize;
     const y = (event.clientY - rect.top) / rect.height * logicalSize;
-    const dx = x - center, dy = y - center;
+    const dx = x - center;
+    const dy = y - center;
     const radius = Math.hypot(dx, dy);
+
     if (radius >= inner - 5 && radius <= outer + 5) {
       const hue = (Math.atan2(dy, dx) * 180 / Math.PI + 360) % 360;
       onChange(hsvToRgb({ h: hue, s: hsv.s, v: hsv.v }));
       return;
     }
 
-    const denominator = (left.y - right.y) * (top.x - right.x) + (right.x - left.x) * (top.y - right.y);
-    const wHue = ((left.y - right.y) * (x - right.x) + (right.x - left.x) * (y - right.y)) / denominator;
-    const wWhite = ((right.y - top.y) * (x - right.x) + (top.x - right.x) * (y - right.y)) / denominator;
-    const wBlack = 1 - wHue - wWhite;
-    if (wHue >= -0.02 && wWhite >= -0.02 && wBlack >= -0.02) {
-      const value = clamp(wHue + wWhite, 0, 1) * 100;
-      const saturation = wHue + wWhite <= 0.0001 ? 0 : clamp(wHue / (wHue + wWhite), 0, 1) * 100;
+    if (x >= square.left - 3 && x <= square.right + 3 && y >= square.top - 3 && y <= square.bottom + 3) {
+      const saturation = clamp((x - square.left) / (square.right - square.left) * 100, 0, 100);
+      const value = clamp((1 - (y - square.top) / (square.bottom - square.top)) * 100, 0, 100);
       onChange(hsvToRgb({ h: hsv.h, s: saturation, v: value }));
     }
   };
@@ -213,7 +191,7 @@ function ColorWheel({ color, onChange }: { color: RGB; onChange: (color: RGB) =>
     onPointerMove={(event) => { if (event.buttons) pick(event); }}
     className="w-full max-w-[260px] mx-auto aspect-square cursor-crosshair touch-none"
     style={{ imageRendering: 'auto' }}
-    aria-label="Hue ring and saturation brightness triangle"
+    aria-label="Hue ring with square saturation and brightness selector"
   />;
 }
 
